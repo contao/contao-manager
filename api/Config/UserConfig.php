@@ -214,6 +214,12 @@ class UserConfig extends AbstractConfig
 
         unset($this->data['users'][$username]);
 
+        foreach ($this->data['tokens'] as $id => $token) {
+            if ($username === ($token['username'] ?? null)) {
+                unset($this->data['tokens'][$id]);
+            }
+        }
+
         $this->save();
     }
 
