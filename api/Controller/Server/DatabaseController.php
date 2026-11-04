@@ -17,13 +17,14 @@ use Contao\ManagerApi\Process\ContaoApi;
 use Contao\ManagerApi\Process\ContaoConsole;
 use Contao\ManagerApi\System\ServerInfo;
 use Crell\ApiProblem\ApiProblem;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-class DatabaseController
+class DatabaseController extends AbstractController
 {
     // double escaping is necessary for JavaScript validation
     private const URL_PATTERN = '^([^:]+)://(([^:@]+)(:([^@]+))?@)?([^:\/]+(:[0-9]+)?)/([^?]+)(\\?.+)?$';
@@ -79,7 +80,12 @@ class DatabaseController
                 $this->contaoApi->runCommand(['dot-env:remove', 'DATABASE_URL']);
             }
         } else {
-            $url = $this->contaoApi->runCommand(['dot-env:get', 'DATABASE_URL']);
+            $url = null;
+
+            if ($this->isGranted('ROLE_INSTALL')) {
+                $url = $this->contaoApi->runCommand(['dot-env:get', 'DATABASE_URL']);
+            }
+
             $status = $this->contaoConsole->checkDatabaseMigrations();
         }
 

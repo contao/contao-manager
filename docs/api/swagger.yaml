@@ -2021,7 +2021,8 @@ components:
             properties:
                 url:
                     type: string
-                    description: Current database URL (DATABASE_URL from .env file in project root).
+                    nullable: true
+                    description: Current database URL (DATABASE_URL from .env file in project root) or NULL if the user does not have ROLE_INSTALL.
                 pattern:
                     type: string
                     description: Regular expression to match a valid database URL.
