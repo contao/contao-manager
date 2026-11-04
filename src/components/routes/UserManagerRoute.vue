@@ -5,51 +5,23 @@
         </loading-spinner>
 
         <div v-else>
+            <h2 class="user-manager__title" v-if="isGranted(scopes.ADMIN) && others.length">{{ $t('ui.user-manager.you') }}</h2>
             <div class="user-manager__list">
-                <!-- eslint-disable vue/no-v-for-template-key -->
-                <template v-for="(user, k) in users" :key="k">
-                    <div class="user-manager__item">
-                        <div class="user-manager__ribbon" v-if="currentUser === user.username">{{ $t('ui.user-manager.you') }}</div>
-                        <div
-                            class="user-manager__ribbon user-manager__ribbon--hint user-manager__ribbon--primary"
-                            :title="$t('ui.user-manager.passkeyTitle')"
-                            v-else-if="user.passkey"
-                        >
-                            {{ $t('ui.user-manager.passkey') }}
-                        </div>
-                        <div
-                            class="user-manager__ribbon user-manager__ribbon--hint user-manager__ribbon--primary"
-                            :title="$t('ui.user-manager.2faEnabled')"
-                            v-else-if="user.totp_enabled"
-                        >
-                            {{ $t('ui.user-manager.2fa') }}
-                        </div>
-                        <div class="user-manager__ribbon user-manager__ribbon--hint user-manager__ribbon--warning" :title="$t('ui.user-manager.2faDisabled')" v-else>
-                            {{ $t('ui.user-manager.2fa') }}
-                        </div>
-                        <div class="user-manager__username">{{ user.username }}</div>
-                        <user-scope readonly label="Permissions" :model-value="user.scope" class="user-manager__scope" />
-                        <div class="user-manager__spacer"></div>
-
-                        <button class="widget-button" @click="changePassword" v-if="currentUser === user.username && !hasPasskey">
-                            {{ $t('ui.user-manager.changePassword') }}
-                        </button>
-                        <button class="widget-button" @click="setupTotp" v-if="currentUser === user.username && !hasPasskey && !hasTotp">
-                            {{ $t('ui.user-manager.setupTotp') }}
-                        </button>
-                        <button class="widget-button" @click="disableTotp" v-if="currentUser === user.username && !hasPasskey && hasTotp">
-                            {{ $t('ui.user-manager.disableTotp') }}
-                        </button>
-                        <button class="widget-button widget-button--alert widget-button--trash" @click="deleteUser(user.username)" v-if="currentUser !== user.username">
-                            {{ $t('ui.user-manager.delete') }}
-                        </button>
-                    </div>
+                <user-profile :user="you" @reload="load" />
+                <template v-if="tokens[you.username]">
+                    <user-token :token="token" v-for="token in tokens[you.username]" :key="token.id" @reload="load" />
                 </template>
             </div>
 
-            <div class="user-manager__new">
-                <button class="widget-button widget-button--inline widget-button--add" @click="addUser" v-if="isGranted(scopes.ADMIN)">{{ $t('ui.user-manager.invite') }}</button>
-            </div>
+            <template v-if="isGranted(scopes.ADMIN)">
+                <h2 class="user-manager__title">{{ $t('ui.user-manager.others') }}</h2>
+                <div class="user-manager__list">
+                    <user-profile :user="user" :tokens="tokens[user.username]" @reload="load" v-for="user in others" :key="user.username" />
+                    <div class="user-manager__item user-manager__item--new">
+                        <button class="widget-button widget-button--inline widget-button--add" @click="addUser">{{ $t('ui.user-manager.invite') }}</button>
+                    </div>
+                </div>
+            </template>
         </div>
     </main-layout>
 </template>
@@ -59,60 +31,55 @@ import { mapState, mapGetters } from 'vuex';
 import scopes from '../../scopes';
 import MainLayout from '../layouts/MainLayout';
 import LoadingSpinner from 'contao-package-list/src/components/fragments/LoadingSpinner';
-import UserScope from './Users/UserScope.vue';
+import UserProfile from '@/components/routes/Users/UserProfile.vue';
+import UserToken from '@/components/routes/Users/UserToken.vue';
 import InviteUser from './Users/InviteUser';
-import SetupTotp from './Users/SetupTotp.vue';
-import DisableTotp from './Users/DisableTotp.vue';
-import ChangePassword from './Users/ChangePassword.vue';
 
 export default {
-    components: { MainLayout, LoadingSpinner, UserScope },
+    components: { MainLayout, LoadingSpinner, UserProfile, UserToken },
 
     data: () => ({
         users: null,
+        tokens: [],
     }),
 
     computed: {
         ...mapState('auth', { currentUser: 'username', hasTotp: 'totpEnabled', hasPasskey: 'passkey' }),
         ...mapGetters('auth', ['isGranted']),
         scopes: () => scopes,
+
+        you: (vm) => vm.users.find((u) => u.username === vm.currentUser),
+        others: (vm) => vm.users.filter((u) => u.username !== vm.currentUser),
     },
 
     methods: {
-        load() {
-            this.$request.get('api/users', null, {
+        async load() {
+            this.users = null;
+            this.tokens = [];
+
+            await this.$request.get('api/users', null, {
                 200: (response) => {
+                    this.tokens = {};
+
+                    response.data.forEach((user) => {
+                        this.$request.get(`api/users/${user.username}/tokens`, null, {
+                            200: (response) => {
+                                this.tokens[user.username] = Object.values(response.data);
+                            },
+                        });
+                    });
+
                     this.users = response.data;
                 },
             });
         },
 
-        changePassword() {
-            this.$store.commit('modals/open', { id: 'change-password', component: ChangePassword });
-        },
-
-        setupTotp() {
-            this.$store.commit('modals/open', { id: 'setup-totp', component: SetupTotp });
-        },
-
-        disableTotp() {
-            this.$store.commit('modals/open', { id: 'disable-totp', component: DisableTotp });
-        },
-
         addUser() {
             this.$store.commit('modals/open', { id: 'invite-user', component: InviteUser });
         },
-
-        async deleteUser(username) {
-            if (confirm(this.$t('ui.user-manager.deleteConfirm', { username }))) {
-                await this.$request.delete(`api/users/${username}`);
-                this.$notify.success(this.$t('ui.user-manager.deleted'));
-                this.load();
-            }
-        },
     },
 
-    async mounted() {
+    mounted() {
         this.load();
     },
 };
@@ -153,15 +120,29 @@ export default {
         }
     }
 
+    &__title {
+        font-size: 18px;
+        font-weight: 300;
+        margin: 30px 0 10px;
+    }
+
     &__item {
         position: relative;
         overflow: hidden;
         display: flex;
         flex-direction: column;
+        min-height: 300px;
         padding: 16px;
         background: var(--tiles-bg);
-        border: 1px solid 1px solid var(--tiles-bdr);
+        border: 1px solid var(--tiles-bdr);
         border-radius: 14px;
+
+        &--new {
+            justify-content: center;
+            align-items: center;
+            background: none;
+            border: 3px dashed var(--tiles-bdr);
+        }
     }
 
     &__ribbon {
@@ -195,9 +176,25 @@ export default {
         }
     }
 
-    &__new {
-        margin-top: 60px;
-        text-align: center;
+    &__tokens {
+        margin-top: 10px;
+    }
+
+    &__token {
+        margin: 2px 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+
+        > :first-child {
+            flex-grow: 1;
+            word-break: break-all;
+        }
+
+        .widget-button {
+            margin-top: 0 !important;
+            flex-shrink: 0;
+        }
     }
 
     &__spacer {
