@@ -69,10 +69,17 @@ class JwtManager
      */
     public function addToken(Request $request, Response $response, TokenInterface $token): void
     {
+        $user = $this->users->getUser($token->getUserIdentifier());
+
+        if (null === $user) {
+            return;
+        }
+
         $payload = [
             'iat' => time(),
             'exp' => strtotime('+30 minutes'),
-            'username' => $token->getUserIdentifier(),
+            'username' => $user->getUserIdentifier(),
+            'fingerprint' => hash_hmac('sha256', json_encode($user), $this->users->getSecret()),
             'scope' => User::scopeFromRoles($token->getRoleNames()),
         ];
 

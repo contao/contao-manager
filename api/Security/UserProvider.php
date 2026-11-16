@@ -33,7 +33,13 @@ class UserProvider implements UserProviderInterface, PasswordUpgraderInterface
     {
         $user = $this->config->getUser($identifier, $attributes['scope'] ?? null);
 
-        if (null === $user) {
+        if (
+            null === $user
+            || (
+                isset($attributes['fingerprint'])
+                && $attributes['fingerprint'] !== hash_hmac('sha256', json_encode($user), $this->config->getSecret())
+            )
+        ) {
             $ex = new UserNotFoundException(\sprintf('Username "%s" does not exist.', $identifier));
             $ex->setUserIdentifier($identifier);
 
