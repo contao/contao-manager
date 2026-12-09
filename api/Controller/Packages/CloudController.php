@@ -74,27 +74,6 @@ class CloudController extends AbstractController
             throw new BadRequestHttpException($throwable->getMessage(), $throwable);
         }
 
-        $json = $this->backupAndWriteComposerJson($request, $lock);
-
-        try {
-            Validator::createFromComposer($this->environment->getComposer(true))
-                ->validate($lockContent, $this->environment->getComposerLock())
-            ;
-        } catch (\Throwable $throwable) {
-            $this->logger->error('Invalid composerLock for /api/packages/cloud: '.$throwable->getMessage(), ['composerJson' => $json, 'composerLock' => $lock]);
-            $this->environment->restoreBackup();
-
-            throw new BadRequestHttpException($throwable->getMessage(), $throwable);
-        }
-
-        // Only write after composer.json was validated
-        $this->environment->getComposerLockFile()->write($lockContent);
-
-        return new JsonResponse($this->taskManager->createTask('composer/install', ['backup-created' => true]));
-    }
-
-    private function backupAndWriteComposerJson(Request $request, array $lock): array|null
-    {
         $json = null;
         $jsonFile = null;
 
@@ -128,6 +107,20 @@ class CloudController extends AbstractController
             throw new BadRequestHttpException($throwable->getMessage(), $throwable);
         }
 
-        return $json;
+        try {
+            Validator::createFromComposer($this->environment->getComposer(true))
+                ->validate($lockContent, $this->environment->getComposerLock())
+            ;
+        } catch (\Throwable $throwable) {
+            $this->logger->error('Invalid composerLock for /api/packages/cloud: '.$throwable->getMessage(), ['composerJson' => $json, 'composerLock' => $lock]);
+            $this->environment->restoreBackup();
+
+            throw new BadRequestHttpException($throwable->getMessage(), $throwable);
+        }
+
+        // Only write after composer.json was validated
+        $this->environment->getComposerLockFile()->write($lockContent);
+
+        return new JsonResponse($this->taskManager->createTask('composer/install', ['backup-created' => true]));
     }
 }
