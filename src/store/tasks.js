@@ -11,7 +11,7 @@ let ignoreErrors = false;
 const pollTask = (store, resolve, reject, delay = 5000, attempt = 1) => {
     setTimeout(() => {
         axios
-            .get('api/task', { timeout: 5000 * attempt })
+            .get('api/task', { timeout: 5000 * attempt, ignoreErrors })
             .then((response) => handleTask(response, store, resolve, reject))
             .catch((error) => failTask(error, store, resolve, reject));
     }, delay);
@@ -148,25 +148,11 @@ export default {
             ignoreErrors = !!task.ignoreErrors;
             delete task.ignoreErrors;
 
-            if (ignoreErrors) {
-                // Vue.http.interceptors.unshift((request, next) => {
-                //     next((response) => {
-                //         if (request.url.substring(0, 4) === 'api/'
-                //             && response.headers.get('Content-Type') !== 'application/json'
-                //             && response.status >= 400
-                //             && response.status <= 599
-                //         ) {
-                //             throw response.data;
-                //         }
-                //     })
-                // });
-            }
-
             store.commit('setCurrent', task);
             store.commit('setStatus', 'created');
 
             axios
-                .put('api/task', task)
+                .put('api/task', task, { ignoreErrors })
                 .then((response) => handleTask(response, store, queue.resolve, queue.reject))
                 .catch((error) => failTask(error, store, queue.resolve, queue.reject));
 
