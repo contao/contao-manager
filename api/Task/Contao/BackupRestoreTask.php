@@ -19,6 +19,7 @@ use Contao\ManagerApi\Task\TaskConfig;
 use Contao\ManagerApi\Task\TaskStatus;
 use Contao\ManagerApi\TaskOperation\Contao\BackupCreateOperation;
 use Contao\ManagerApi\TaskOperation\Contao\BackupRestoreOperation;
+use Contao\ManagerApi\TaskOperation\Contao\CacheClearOperation;
 use Symfony\Component\HttpFoundation\Exception\BadRequestException;
 
 class BackupRestoreTask extends AbstractTask
@@ -56,6 +57,7 @@ class BackupRestoreTask extends AbstractTask
 
         $operations = [
             new BackupRestoreOperation($this->processFactory, $file),
+            new CacheClearOperation($this->processFactory, 'prod'),
         ];
 
         if ($backup) {
