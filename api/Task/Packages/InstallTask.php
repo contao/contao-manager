@@ -19,6 +19,7 @@ use Contao\ManagerApi\I18n\Translator;
 use Contao\ManagerApi\Process\ConsoleProcessFactory;
 use Contao\ManagerApi\Process\ContaoConsole;
 use Contao\ManagerApi\Task\TaskConfig;
+use Contao\ManagerApi\Task\TaskStatus;
 use Contao\ManagerApi\TaskOperation\Composer\CloudOperation;
 use Contao\ManagerApi\TaskOperation\Composer\InstallOperation;
 use Contao\ManagerApi\TaskOperation\Contao\MaintenanceModeOperation;
@@ -43,6 +44,15 @@ class InstallTask extends AbstractPackagesTask
         return 'composer/install';
     }
 
+    public function update(TaskConfig $config, bool $continue = false): TaskStatus
+    {
+        if (!$config->isCancelled() && null === $config->getState('supports-maintenance')) {
+            $config->setState('supports-maintenance', \array_key_exists('contao:maintenance-mode', $this->contaoConsole->getCommandList()));
+        }
+
+        return parent::update($config, $continue);
+    }
+
     protected function getTitle(): string
     {
         return $this->translator->trans('task.install_packages.title');
@@ -53,12 +63,7 @@ class InstallTask extends AbstractPackagesTask
         $operations = [];
         $dryRun = (bool) $config->getOption('dry_run', false);
 
-        $supportsMaintenance = $config->getState('supports-maintenance');
-
-        if (null === $supportsMaintenance) {
-            $supportsMaintenance = \array_key_exists('contao:maintenance-mode', $this->contaoConsole->getCommandList());
-            $config->setState('supports-maintenance', $supportsMaintenance);
-        }
+        $supportsMaintenance = $config->getState('supports-maintenance', false);
 
         if ($config->getOption('remove-vendor', false)) {
             $operations[] = new RemoveVendorOperation($config, $this->environment, $this->filesystem);
