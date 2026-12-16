@@ -50,7 +50,7 @@ class CloudController extends AbstractController
         ]);
     }
 
-    #[Route(path: '/packages/cloud', methods: ['PUT'])]
+    #[Route(path: '/packages/cloud', methods: ['PUT'], defaults: ['form-data' => true])]
     #[IsGranted('ROLE_UPDATE')]
     public function writeAndInstall(Request $request): Response
     {
@@ -58,7 +58,7 @@ class CloudController extends AbstractController
             throw new BadRequestHttpException('A task is already active');
         }
 
-        $lock = $request->request->all('composerLock');
+        $lock = $this->getRequestData($request, 'composerLock');
 
         if ([] === $lock) {
             return new Response('composerLock is missing', Response::HTTP_BAD_REQUEST);
@@ -78,7 +78,7 @@ class CloudController extends AbstractController
         $jsonFile = null;
 
         try {
-            if ($request->request->has('composerJson') && [] !== ($json = $request->request->all('composerJson'))) {
+            if ($request->request->has('composerJson') && [] !== ($json = $this->getRequestData($request, 'composerJson'))) {
                 $jsonFile = new JsonFile($this->filesystem->tempnam(sys_get_temp_dir(), md5(\Phar::running())));
                 $jsonFile->write($json);
                 $jsonFile->validateSchema(JsonFile::LAX_SCHEMA);
@@ -122,5 +122,20 @@ class CloudController extends AbstractController
         $this->environment->getComposerLockFile()->write($lockContent);
 
         return new JsonResponse($this->taskManager->createTask('composer/install', ['backup-created' => true]));
+    }
+
+    private function getRequestData(Request $request, string $field): array
+    {
+        $data = $request->request->all()[$field] ?? [];
+
+        if (\is_string($data)) {
+            $data = json_decode($data, true);
+        }
+
+        if (!\is_array($data)) {
+            throw new BadRequestHttpException(\sprintf('Invalid JSON data received for %s.', $field));
+        }
+
+        return $data;
     }
 }

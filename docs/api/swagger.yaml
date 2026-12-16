@@ -1648,11 +1648,15 @@ paths:
 
         put:
             summary: Writes `composer.lock` and optional `composer.json` and runs a `composer install`
+            description: >-
+                multipart/form-data support has been added in Contao Manager 1.10.22.
+                Send multipart requests as POST with the `X-HTTP-Method-Override: PUT` header.
             tags: [Packages]
             security:
-                - CookieAuthentication: [ install ]
-                - TokenAuthentication: [ install ]
+                - CookieAuthentication: [ update ]
+                - TokenAuthentication: [ update ]
             requestBody:
+                required: true
                 content:
                     application/json:
                         schema:
@@ -1664,7 +1668,18 @@ paths:
                                     description: New content of the `composer.lock` file
                                 composerJson:
                                     type: object
-                                    description: Optional content of the `composer.json` file
+                                    description: Optional content of the `composer.json` file. Changing it requires the install permission.
+                    multipart/form-data:
+                        schema:
+                            type: object
+                            required: [composerLock]
+                            properties:
+                                composerLock:
+                                    type: string
+                                    description: JSON-encoded content of the `composer.lock` file.
+                                composerJson:
+                                    type: string
+                                    description: Optional JSON-encoded content of the `composer.json` file. Changing it requires the install permission.
             responses:
                 200:
                     description: Writes `composer.lock` and optional `composer.json` and runs a `composer install`
