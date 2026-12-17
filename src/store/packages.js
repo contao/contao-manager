@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { coerce, satisfies, intersects, eq, valid, parse } from 'semver';
+import { coerce, satisfies, intersects, eq, valid, validRange, parse } from 'semver';
 
 import details from 'contao-package-list/src/store/packages/details';
 import features from 'contao-package-list/src/store/packages/features';
@@ -8,6 +8,13 @@ import uploads from './packages/uploads';
 const hiddenPackages = ['contao/core-bundle', 'contao/installation-bundle', 'contao/conflicts'];
 const isCountable = (name) => name.includes('/') && !hiddenPackages.includes(name);
 const isVisible = (name, getters) => isCountable(name) && !getters.packageFeature(name);
+
+// Composer's ~5.7 allows later 5.x releases.
+const composerRange = (constraint, options) =>
+    validRange(
+        constraint.replace(/(^|[\s|])~\s*v?(\d+)\.(\d+)(?=$|[\s|])/gi, (_, prefix, major, minor) => `${prefix}>=${major}.${minor} <${Number(major) + 1}`),
+        options,
+    ) ?? '';
 
 export default {
     namespaced: true,
@@ -115,9 +122,11 @@ export default {
 
             return g.packageChanged(name) ? g.constraintChanged(name) : s.required[name]?.constraint;
         },
-        contaoConstraint: (s, g) =>
-            g.packageConstraint('contao/manager-bundle') ? coerce(g.packageConstraint('contao/manager-bundle'), { includePrerelease: true }).toString() : '',
-        contaoSupported: (s, g) => (constraint) => (constraint ? intersects(constraint, g.contaoConstraint, { includePrerelease: true, loose: true }) : true),
+        contaoConstraint: (s, g) => (g.packageConstraint('contao/manager-bundle') ? composerRange(g.packageConstraint('contao/manager-bundle'), { includePrerelease: true }) : ''),
+        contaoSupported: (s, g) => (constraint) =>
+            !g.contaoConstraint ||
+            !constraint ||
+            intersects(composerRange(constraint, { includePrerelease: true, loose: true }), g.contaoConstraint, { includePrerelease: true, loose: true }),
     },
 
     mutations: {
